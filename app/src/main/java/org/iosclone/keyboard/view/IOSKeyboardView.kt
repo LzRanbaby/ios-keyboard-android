@@ -630,6 +630,11 @@ class IOSKeyboardView @JvmOverloads constructor(
             key.isModifier() -> t.modifierKeyBackground
             else -> t.keyBackground
         }
+        if (appearance.glassBackground && !blueReturn) {
+            // Whole-keyboard glass: keys let the real-time blur behind show through.
+            val cap = if (pressed) 0xD9 else if (key.isModifier()) 0x99 else 0xB3
+            surface = ColorMath.withAlpha(surface, ColorMath.alpha(surface).coerceAtMost(cap))
+        }
         if (style?.tint != null && !blueReturn) {
             val a = ColorMath.alpha(surface).coerceAtMost(if (style.glass) 0xE0 else 0xFF)
             surface = ColorMath.withAlpha(ColorMath.mix(surface, style.tint, style.tintStrength + if (pressed) 0.15f else 0f), a)

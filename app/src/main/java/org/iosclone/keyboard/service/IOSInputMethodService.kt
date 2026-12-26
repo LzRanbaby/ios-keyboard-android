@@ -3374,15 +3374,15 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
         /** The window may exceed the keyboard by the navigation bar, not by a screenful. */
         /** Lowest panel opacity with blur on (in case the phone doesn't really blur). */
-        const val MIN_BLUR_ALPHA = 0x9E
-        private const val MIN_DARK_ALPHA = 0xA8
+        const val MIN_BLUR_ALPHA = 0x2E
+        private const val MIN_DARK_ALPHA = 0x59
 
         /** Panel opacity without blur (see [frostedAlpha]). */
         fun frostedAlpha(transparency: Float): Int {
             // Never so clear that sharp text behind reads through (that looks broken, not
             // like glass): 0% → opaque, default 45% → ~87%, 100% → ~58%.
             val t = transparency.coerceIn(0f, 1f)
-            return (255 * (1f - 0.42f * t * kotlin.math.sqrt(t))).toInt().coerceIn(0x94, 0xFF)
+            return (255 * (1f - 0.78f * t * kotlin.math.sqrt(t))).toInt().coerceIn(0x33, 0xFF)
         }
 
         /** The panel's colour with Liquid Glass on. */
