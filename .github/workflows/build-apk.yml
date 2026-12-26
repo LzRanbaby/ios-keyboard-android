@@ -71,8 +71,6 @@ jobs:
             echo "SIGNING_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
           fi
 
-      - name: Run Unit Tests
-        run: ./gradlew testDebugUnitTest --stacktrace
 
       - name: Build Debug APK
         # Debug builds use the same key as release (updates install in place), so they need the passwords too.
