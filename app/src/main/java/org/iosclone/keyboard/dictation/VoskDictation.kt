@@ -77,26 +77,24 @@ object VoskModels {
         val target = dir(context, locale)
         val tmp = File(target.parentFile, "${target.name}.part").apply { deleteRecursively(); mkdirs() }
         return try {
-            // Offline build: bundled model in assets takes priority over network.
-            val assetName = "vosk/" + info.url.substringAfterLast('/')
-            val assetStream = try { context.assets.open(assetName) } catch (e: Exception) { null }
-            if (assetStream != null) {
-                var entries = 0
-                ZipInputStream(assetStream.buffered(64 * 1024)).use { zip ->
-                    val base = tmp.canonicalPath
-                    while (true) {
-                        val e = zip.nextEntry ?: break
-                        entries++
-                        onProgress((entries * 100 / 20).coerceAtMost(99))
-                        val out = File(tmp, e.name)
-                        if (!out.canonicalPath.startsWith(base)) continue
-                        if (e.isDirectory) out.mkdirs() else { out.parentFile?.mkdirs(); out.outputStream().use { zip.copyTo(it) } }
+            // Bundled model: extracted files under assets/vosk-model/<lang>/.
+            val assetDir = "vosk-model/" + langOf(locale)
+            val assetFiles = try { context.assets.list(assetDir) } catch (e: Exception) { null }
+            if (!assetFiles.isNullOrEmpty()) {
+                fun copyAsset(path: String, out: File) {
+                    val children = try { context.assets.list(path) } catch (e: Exception) { null }
+                    if (!children.isNullOrEmpty()) {
+                        out.mkdirs()
+                        for (c in children) copyAsset("$path/$c", File(out, c))
+                    } else {
+                        out.parentFile?.mkdirs()
+                        context.assets.open(path).use { input -> out.outputStream().use { input.copyTo(it) } }
                     }
                 }
-                if (entries == 0) error("bundled model empty")
+                copyAsset(assetDir, File(tmp, "model"))
+                onProgress(100)
                 target.deleteRecursively()
                 if (!tmp.renameTo(target)) error("could not move model")
-                onProgress(100)
                 return isReady(context, locale)
             }
             var conn = URL(info.url).openConnection() as HttpURLConnection
