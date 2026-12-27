@@ -7,6 +7,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Writing Tools checks connectivity before calling the API (was missing: SecurityException) -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Microphone permission for voice dictation -->
     <!-- In-app APK update installation permission -->
     <!-- Silent self-updates on Android 12+ (only when we are the installer of record) -->
