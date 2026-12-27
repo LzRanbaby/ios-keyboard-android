@@ -1,11 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Haptic feedback vibration permission -->
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Optional internet permission for user-configured LibreTranslate translation API -->
     <!-- Writing Tools checks connectivity before calling the API (was missing: SecurityException) -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Offline build: strip internet merged in from libraries -->
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
     <!-- Microphone permission for voice dictation -->
     <!-- In-app APK update installation permission -->
     <!-- Silent self-updates on Android 12+ (only when we are the installer of record) -->
