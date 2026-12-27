@@ -81,15 +81,19 @@ object VoskModels {
             val assetName = "vosk/" + info.url.substringAfterLast('/')
             val assetStream = try { context.assets.open(assetName) } catch (e: Exception) { null }
             if (assetStream != null) {
+                var entries = 0
                 ZipInputStream(assetStream.buffered(64 * 1024)).use { zip ->
                     val base = tmp.canonicalPath
                     while (true) {
                         val e = zip.nextEntry ?: break
+                        entries++
+                        onProgress((entries * 100 / 20).coerceAtMost(99))
                         val out = File(tmp, e.name)
                         if (!out.canonicalPath.startsWith(base)) continue
                         if (e.isDirectory) out.mkdirs() else { out.parentFile?.mkdirs(); out.outputStream().use { zip.copyTo(it) } }
                     }
                 }
+                if (entries == 0) error("bundled model empty")
                 target.deleteRecursively()
                 if (!tmp.renameTo(target)) error("could not move model")
                 onProgress(100)
