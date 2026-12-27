@@ -77,6 +77,24 @@ object VoskModels {
         val target = dir(context, locale)
         val tmp = File(target.parentFile, "${target.name}.part").apply { deleteRecursively(); mkdirs() }
         return try {
+            // Offline build: bundled model in assets takes priority over network.
+            val assetName = "vosk/" + info.url.substringAfterLast('/')
+            val assetStream = try { context.assets.open(assetName) } catch (e: Exception) { null }
+            if (assetStream != null) {
+                ZipInputStream(assetStream.buffered(64 * 1024)).use { zip ->
+                    val base = tmp.canonicalPath
+                    while (true) {
+                        val e = zip.nextEntry ?: break
+                        val out = File(tmp, e.name)
+                        if (!out.canonicalPath.startsWith(base)) continue
+                        if (e.isDirectory) out.mkdirs() else { out.parentFile?.mkdirs(); out.outputStream().use { zip.copyTo(it) } }
+                    }
+                }
+                target.deleteRecursively()
+                if (!tmp.renameTo(target)) error("could not move model")
+                onProgress(100)
+                return isReady(context, locale)
+            }
             var conn = URL(info.url).openConnection() as HttpURLConnection
             var redirects = 0
             while (conn.responseCode in 300..399 && redirects++ < 5) {
