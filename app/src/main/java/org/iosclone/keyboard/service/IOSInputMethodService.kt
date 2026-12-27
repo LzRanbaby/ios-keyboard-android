@@ -911,8 +911,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             val expected = content.measuredHeight.takeIf { it > 0 } ?: lastKeyboardHeight.takeIf { it > 0 } ?: return
             val top = (if (window?.window?.attributes?.height == ViewGroup.LayoutParams.MATCH_PARENT) decorH - expected else 0).coerceAtLeast(0)
             if (isFloating() || decorH == 0) return
-            outInsets.contentTopInsets = decorH
-            outInsets.visibleTopInsets = decorH
+            outInsets.contentTopInsets = top
+            outInsets.visibleTopInsets = top
             outInsets.touchableInsets = InputMethodService.Insets.TOUCHABLE_INSETS_REGION
             outInsets.touchableRegion.set(0, top, content.measuredWidth, top + expected)
             return
@@ -931,12 +931,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         val visibleTop = locationBuf[1].coerceAtLeast(0)
         val visibleBottom = visibleTop + content.height
         lastKeyboardHeight = content.height
-        // Always-transparent glass: report no occupied space so the app keeps its
-        // full height and draws behind the keyboard; cross-window blur then has
-        // real content to blur. Trade-off: the app no longer lifts its input box.
-        val full = window?.window?.decorView?.height ?: visibleTop
-        outInsets.contentTopInsets = full
-        outInsets.visibleTopInsets = full
+        outInsets.contentTopInsets = visibleTop
+        outInsets.visibleTopInsets = visibleTop
         if (content.isShown) {
             outInsets.touchableInsets = InputMethodService.Insets.TOUCHABLE_INSETS_REGION
             outInsets.touchableRegion.set(0, visibleTop, content.width, visibleBottom)
