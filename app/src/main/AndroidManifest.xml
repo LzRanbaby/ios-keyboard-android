@@ -4,9 +4,7 @@
     <!-- Haptic feedback vibration permission -->
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Optional internet permission for user-configured LibreTranslate translation API -->
-    <uses-permission android:name="android.permission.INTERNET" />
     <!-- Writing Tools checks connectivity before calling the API (was missing: SecurityException) -->
-    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Microphone permission for voice dictation -->
     <!-- In-app APK update installation permission -->
