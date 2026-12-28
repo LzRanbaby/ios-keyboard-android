@@ -1481,12 +1481,19 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     private var floatHandle: FloatHandleView? = null
 
     /** Floating keyboard (Settings › Size & Position, or the keyboard menu); phones only. */
-    // Landscape (games) floats on its own; the menu can still dock it for this session.
-    private var landscapeDocked = false
-    private fun isLandscape() =
-        resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    // Every landscape screen floats, always (games included). Judged by the real
+    // display size, not the configuration: games can report portrait while wide.
+    private fun isLandscape(): Boolean {
+        val m = resources.displayMetrics
+        return m.widthPixels > m.heightPixels
+    }
     fun isFloating(): Boolean = !isWideScreen() &&
-        (if (isLandscape()) !landscapeDocked else preferences.floatingKeyboard)
+        (isLandscape() || preferences.floatingKeyboard)
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        updateKeyboardLayout()
+    }
 
     /** Size, position and look for docked or floating mode. */
     private fun applyFloating() {
@@ -1497,7 +1504,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         floatHandle?.visibility = if (floating) View.VISIBLE else View.GONE
         if (floating) {
             val sw = resources.displayMetrics.widthPixels
-            val w = (sw * preferences.floatingWidthPercent / 100f).toInt()
+            val w = (sw * (if (isLandscape()) 58f else preferences.floatingWidthPercent) / 100f).toInt()
             lp.width = w
             lp.gravity = Gravity.BOTTOM or Gravity.START
             lp.leftMargin = ((sw - w) * preferences.floatingX).toInt()
@@ -4274,8 +4281,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     private fun toggleFloating() {
-        if (isLandscape()) landscapeDocked = !landscapeDocked
-        else preferences.floatingKeyboard = !preferences.floatingKeyboard
+        preferences.floatingKeyboard = !preferences.floatingKeyboard
         configureWindowTranslucency(window?.window)
         expandSoftInputWindow(rootFrame)
         updateKeyboardLayout()
