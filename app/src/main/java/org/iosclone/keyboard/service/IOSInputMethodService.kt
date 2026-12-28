@@ -1481,7 +1481,12 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     private var floatHandle: FloatHandleView? = null
 
     /** Floating keyboard (Settings › Size & Position, or the keyboard menu); phones only. */
-    fun isFloating(): Boolean = preferences.floatingKeyboard && !isWideScreen()
+    // Landscape (games) floats on its own; the menu can still dock it for this session.
+    private var landscapeDocked = false
+    private fun isLandscape() =
+        resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    fun isFloating(): Boolean = !isWideScreen() &&
+        (if (isLandscape()) !landscapeDocked else preferences.floatingKeyboard)
 
     /** Size, position and look for docked or floating mode. */
     private fun applyFloating() {
@@ -2545,7 +2550,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         if (preferences.translationEnabled) menu.item("Translate") { startTranslate() }
         if (preferences.dictationEnabled && !preferences.showMicKey) menu.item("Dictation") { startDictation() }
         menu.item("Clipboard") { showClipboardDrawer() }
-        if (!isWideScreen()) menu.item(if (preferences.floatingKeyboard) "Dock Keyboard" else "Floating Keyboard") { toggleFloating() }
+        if (!isWideScreen()) menu.item(if (isFloating()) "Dock Keyboard" else "Floating Keyboard") { toggleFloating() }
         menu.item(tr("Keyboard Feedback…")) {
             openUrl("https://github.com/qxmcu/ios-keyboard-android/issues")
         }
@@ -3881,8 +3886,17 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             if (space) updateNextWordPredictions()
             return true
         }
-        // Chinese: Return confirms the likeliest candidate, like Space. Either way the key is
-        // used up by the composition: it must not also send a newline / editor action.
+        // Chinese: Space commits the raw letters as typed (m + space = m); Return confirms
+        // the likeliest candidate. Either way the key is used up by the composition: it
+        // must not also send a newline / editor action.
+        if (space && currentLanguage == LanguageLayout.CHINESE_PINYIN) {
+            val raw = composePrefix.toString() + reading.toString()
+            composePrefix.setLength(0); reading.setLength(0)
+            cjkCandidates = emptyList()
+            ic.commitText(raw, 1)
+            showCandidates(emptyList()); suggestionStripView?.clearSuggestions()
+            return true
+        }
         if (cjkCandidates.isNotEmpty() && (space || currentLanguage == LanguageLayout.CHINESE_PINYIN)) {
             composeSelect(cjkCandidates.first().text); return true
         }
@@ -4140,7 +4154,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             "translate" -> if (preferences.translationEnabled) bar.tool(item.icon, tr("Translate")) { runTool(id) }
             "clipboard" -> if (preferences.clipboardHistoryEnabled) bar.tool(item.icon, tr("Clipboard")) { runTool(id) }
             "gifs" -> if (preferences.gifsEnabled) bar.tool(item.icon, tr("GIFs")) { runTool(id) }
-            "float" -> if (!isWideScreen()) bar.tool(item.icon, tr(if (preferences.floatingKeyboard) "Dock Keyboard" else "Floating Keyboard")) { runTool(id) }
+            "float" -> if (!isWideScreen()) bar.tool(item.icon, tr(if (isFloating()) "Dock Keyboard" else "Floating Keyboard")) { runTool(id) }
             "settings" -> bar.tool(item.icon, tr("Keyboard Settings…")) { runTool(id) }
             "autocorrect" -> bar.tool(item.icon, tr(item.label), keepOpen = true, active = { preferences.autocorrectEnabled }) { runTool(id) }
             "incognito" -> bar.tool(item.icon, tr(item.label), keepOpen = true, active = { isIncognito() }) { runTool(id) }
@@ -4260,7 +4274,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     private fun toggleFloating() {
-        preferences.floatingKeyboard = !preferences.floatingKeyboard
+        if (isLandscape()) landscapeDocked = !landscapeDocked
+        else preferences.floatingKeyboard = !preferences.floatingKeyboard
         configureWindowTranslucency(window?.window)
         expandSoftInputWindow(rootFrame)
         updateKeyboardLayout()
