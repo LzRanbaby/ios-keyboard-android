@@ -1504,7 +1504,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         floatHandle?.visibility = if (floating) View.VISIBLE else View.GONE
         if (floating) {
             val sw = resources.displayMetrics.widthPixels
-            val w = (sw * (if (isLandscape()) 58f else preferences.floatingWidthPercent) / 100f).toInt()
+            val w = (sw * (if (isLandscape()) 58 else preferences.floatingWidthPercent) / 100f).toInt()
             lp.width = w
             lp.gravity = Gravity.BOTTOM or Gravity.START
             lp.leftMargin = ((sw - w) * preferences.floatingX).toInt()
