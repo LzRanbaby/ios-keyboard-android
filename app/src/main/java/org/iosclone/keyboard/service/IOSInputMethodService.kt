@@ -3427,6 +3427,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     /** What the pieces picked so far for one reading were, to remember them as one. */
     private val pickedReading = StringBuilder()
     private val pickedText = StringBuilder()
+    /** Pieces already picked for this reading, kept in the composing text until the last piece. */
+    private val composePrefix = StringBuilder()
     private var candidateBar: org.iosclone.keyboard.view.CandidatesView? = null
     private var candidatePage: org.iosclone.keyboard.view.CandidatesView? = null
 
@@ -3436,7 +3438,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         (japaneseOrChinese() && !fieldPassword && fieldKind != KeyboardLayoutFactory.FIELD_EMAIL) ||
         (currentLanguage == LanguageLayout.VIETNAMESE && vietEngineOn())
 
-    fun isComposing() = !hangul.isEmpty || reading.isNotEmpty() || vietRaw.isNotEmpty()
+    fun isComposing() = !hangul.isEmpty || reading.isNotEmpty() || composePrefix.isNotEmpty() || vietRaw.isNotEmpty()
 
     // ---------------------------------------------------------------- Vietnamese (Telex / VNI)
 
@@ -3685,7 +3687,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     private fun showComposition() {
         val ic = currentInputConnection ?: return
         if (currentLanguage == LanguageLayout.KOREAN) { ic.setComposingText(hangul.composing, 1); return }
-        ic.setComposingText(readingDisplay(), 1)
+        ic.setComposingText(composePrefix.toString() + readingDisplay(), 1)
         // Candidates: dictionary words, then the kana / katakana themselves (Japanese).
         val key = if (currentLanguage == LanguageLayout.JAPANESE) org.iosclone.keyboard.ime.KanaConverter.toHiragana(reading.toString(), finish = true)
             else reading.toString().lowercase()
@@ -3826,8 +3828,9 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             if (hangul.isEmpty) ic.finishComposingText()
             updateKoreanSuggestions()
         } else {
-            reading.setLength(reading.length - 1)
-            if (reading.isEmpty()) { ic.setComposingText("", 1); ic.finishComposingText(); cjkCandidates = emptyList(); forgetPicked(); showCandidates(emptyList()); updateNextWordPredictions() }
+            if (reading.isNotEmpty()) reading.setLength(reading.length - 1)
+            else if (composePrefix.isNotEmpty()) composePrefix.setLength(composePrefix.length - 1)
+            if (reading.isEmpty() && composePrefix.isEmpty()) { ic.setComposingText("", 1); ic.finishComposingText(); cjkCandidates = emptyList(); forgetPicked(); showCandidates(emptyList()); updateNextWordPredictions() }
             else showComposition()
         }
         return true
@@ -3876,11 +3879,16 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             ic.endBatchEdit()
             // 1.7.0: the likeliest next words once a word is finished.
             if (space) updateNextWordPredictions()
-            return space
+            return true
         }
-        if (space && cjkCandidates.isNotEmpty()) { composeSelect(cjkCandidates.first().text); return true }
+        // Chinese: Return confirms the likeliest candidate, like Space. Either way the key is
+        // used up by the composition: it must not also send a newline / editor action.
+        if (cjkCandidates.isNotEmpty() && (space || currentLanguage == LanguageLayout.CHINESE_PINYIN)) {
+            composeSelect(cjkCandidates.first().text); return true
+        }
         resetComposition(commit = true)
-        return space.also { if (it) ic.commitText(" ", 1) }
+        if (space) ic.commitText(" ", 1)
+        return true
     }
 
     /** A candidate was picked: commit it and keep converting what's left of the reading. */
@@ -3929,9 +3937,19 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         val fullKey = if (ja) org.iosclone.keyboard.ime.KanaConverter.toHiragana(reading.toString(), finish = true) else reading.toString()
         val rest = fullKey.drop(cand.consumes)
         rememberChoice(fullKey, cand, done = rest.isEmpty())
-        ic.commitText(word, 1)
         reading.setLength(0); reading.append(rest)
-        if (reading.isNotEmpty()) showComposition() else { cjkCandidates = emptyList(); showCandidates(emptyList()); suggestionStripView?.clearSuggestions() }
+        if (reading.isNotEmpty()) {
+            // Keep the picked piece inside the composing text (你 + hao) instead of committing
+            // it and starting a new composition: some apps drop the new composition and the
+            // remaining letters end up as plain text.
+            composePrefix.append(word)
+            showComposition()
+        } else {
+            val out = composePrefix.toString() + word
+            composePrefix.setLength(0)
+            ic.commitText(out, 1)
+            cjkCandidates = emptyList(); showCandidates(emptyList()); suggestionStripView?.clearSuggestions()
+        }
         return true
     }
 
@@ -3940,6 +3958,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         vietRaw.setLength(0)
         hangul.flush()
         reading.setLength(0)
+        composePrefix.setLength(0)
         cjkCandidates = emptyList()
         forgetPicked()
         showCandidates(emptyList())
@@ -3955,12 +3974,13 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         val kana = currentLanguage == LanguageLayout.JAPANESE && reading.isNotEmpty()
         val shown = when {
             viet.isNotEmpty() -> vietComposed(partial = true)
-            kana -> readingDisplay()
+            kana || composePrefix.isNotEmpty() -> composePrefix.toString() + readingDisplay()
             else -> ""
         }
         val word = when {
             viet.isNotEmpty() -> vietComposed(partial = false).let { if (vietKeepsRaw(viet, it)) viet else it }
-            kana -> org.iosclone.keyboard.ime.KanaConverter.toHiragana(reading.toString(), finish = true)
+            kana -> composePrefix.toString() + org.iosclone.keyboard.ime.KanaConverter.toHiragana(reading.toString(), finish = true)
+            composePrefix.isNotEmpty() -> composePrefix.toString() + reading.toString()
             else -> ""
         }
         dropComposition()
@@ -3981,9 +4001,11 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         if (currentLanguage == LanguageLayout.KOREAN || !hangul.isEmpty) {
             val t = hangul.flush(); if (commit && t.isNotEmpty()) ic?.commitText(t, 1)
         }
-        if (reading.isNotEmpty()) {
-            val t = if (currentLanguage == LanguageLayout.JAPANESE) org.iosclone.keyboard.ime.KanaConverter.toHiragana(reading.toString(), finish = true) else reading.toString()
+        if (reading.isNotEmpty() || composePrefix.isNotEmpty()) {
+            val t = composePrefix.toString() +
+                if (currentLanguage == LanguageLayout.JAPANESE) org.iosclone.keyboard.ime.KanaConverter.toHiragana(reading.toString(), finish = true) else reading.toString()
             reading.setLength(0)
+            composePrefix.setLength(0)
             if (commit) ic?.commitText(t, 1) else ic?.setComposingText("", 1)
         }
         ic?.finishComposingText()
