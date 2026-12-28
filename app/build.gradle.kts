@@ -42,7 +42,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "org.iosclone.keyboard.zone"
+        applicationId = "org.iosclone.keyboard.zone4"
         minSdk = 26
         targetSdk = 35
         versionCode = 29
