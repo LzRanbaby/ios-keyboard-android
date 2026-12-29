@@ -126,6 +126,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     private val wordBuffer = StringBuilder()
     private val currentWordTouches = mutableListOf<org.iosclone.keyboard.dictionary.TouchPoint>()
     private var lastShiftPressTime = 0L
+    /** Caps Lock was on when the 123 / #+= page opened; coming back to letters restores it. */
+    private var capsLockBeforePage = false
     private var lastSpacePressTime = 0L
     private var returnActionId = EditorInfo.IME_ACTION_NONE
     private var returnActionLabel = "return"
@@ -2190,7 +2192,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                 // (after digits it stays, for "10 20 30").
                 if ((currentMode == KeyboardMode.NUMERIC || currentMode == KeyboardMode.SYMBOL) &&
                     spaceBefore.lastOrNull()?.let { !it.isDigit() && !it.isWhitespace() } == true) {
-                    currentMode = KeyboardMode.LOWERCASE
+                    currentMode = if (capsLockBeforePage) KeyboardMode.CAPS_LOCK else KeyboardMode.LOWERCASE
+                    capsLockBeforePage = false
                     updateKeyboardLayout()
                 }
 
@@ -2450,17 +2453,25 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
      * shift key up when the next word should be capitalized (Gboard/iOS behaviour).
      * Manual CAPS_LOCK and symbol/number layouts are never touched.
      */
-    /** Shift for a new sentence, except in scripts without capitals. */
-    private fun sentenceCapMode() = if (currentLanguage.caseless) KeyboardMode.LOWERCASE else KeyboardMode.UPPERCASE
+    /** Shift for a new sentence, except in scripts without capitals; Caps Lock is never dropped. */
+    private fun sentenceCapMode() = when {
+        currentMode == KeyboardMode.CAPS_LOCK -> KeyboardMode.CAPS_LOCK
+        currentLanguage.caseless -> KeyboardMode.LOWERCASE
+        else -> KeyboardMode.UPPERCASE
+    }
 
     private fun refreshAutoCapitalization() {
         if (currentMode == KeyboardMode.CAPS_LOCK ||
             currentMode == KeyboardMode.NUMERIC ||
             currentMode == KeyboardMode.SYMBOL
         ) return
-        // Scripts without capitals: there shift types other letters (Korean ㄱ → ㄲ), so it is never turned on by itself.
+        // Scripts without capitals: shift there is manual only (Korean ㄱ → ㄲ, Chinese
+        // uppercase English letters), so auto-capitalization must never turn it off
+        // again — that made Shift look dead in Chinese. Same when auto-cap is off or
+        // the field is not eligible: a manual Shift press stands until a letter is typed.
         val wanted = preferences.autoCapitalizationEnabled && autoCapEligibleField && !currentLanguage.caseless
-        val shouldCap = wanted && isAtSentenceStart(
+        if (!wanted) return
+        val shouldCap = isAtSentenceStart(
             try {
                 currentInputConnection?.getTextBeforeCursor(48, 0)?.toString()
             } catch (e: Exception) {
@@ -2475,6 +2486,21 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     override fun onModeChange(mode: KeyboardMode) {
+        when {
+            (mode == KeyboardMode.NUMERIC || mode == KeyboardMode.SYMBOL) &&
+                currentMode == KeyboardMode.CAPS_LOCK -> capsLockBeforePage = true
+            // ABC back from the 123 / #+= page: Caps Lock survives the trip.
+            mode == KeyboardMode.LOWERCASE &&
+                (currentMode == KeyboardMode.NUMERIC || currentMode == KeyboardMode.SYMBOL) &&
+                capsLockBeforePage -> {
+                capsLockBeforePage = false
+                currentMode = KeyboardMode.CAPS_LOCK
+                updateKeyboardLayout()
+                return
+            }
+            mode == KeyboardMode.LOWERCASE || mode == KeyboardMode.UPPERCASE ||
+                mode == KeyboardMode.CAPS_LOCK -> capsLockBeforePage = false
+        }
         currentMode = mode
         updateKeyboardLayout()
     }
@@ -3808,7 +3834,12 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         } else {
             val letter = c.isLetter() && c.lowercaseChar() in 'a'..'z' || (c == '-' && currentLanguage == LanguageLayout.JAPANESE && reading.isNotEmpty()) ||
                 (c == '\'' && reading.isNotEmpty())
-            if (!letter) {
+            if (c in 'A'..'Z') {
+                // Shift / Caps Lock in Chinese or Japanese: the capital letter goes out
+                // as English, it is not folded into the pinyin / romaji reading.
+                if (isComposing()) resetComposition(commit = true)
+                ic.commitText(c.toString(), 1)
+            } else if (!letter) {
                 // Punctuation after a reading: the likeliest conversion, then the mark.
                 val best = cjkCandidates.firstOrNull()
                 if (reading.isNotEmpty() && best != null && !c.isLetterOrDigit()) composeSelect(best.text)
