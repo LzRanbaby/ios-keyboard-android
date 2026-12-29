@@ -3844,9 +3844,10 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                 val best = cjkCandidates.firstOrNull()
                 if (reading.isNotEmpty() && best != null && !c.isLetterOrDigit()) composeSelect(best.text)
                 resetComposition(commit = true); return false
+            } else {
+                reading.append(c.lowercaseChar())
+                showComposition()
             }
-            reading.append(c.lowercaseChar())
-            showComposition()
         }
         if (currentMode == KeyboardMode.UPPERCASE) { currentMode = KeyboardMode.LOWERCASE; updateKeyboardLayout() }
         return true
