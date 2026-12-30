@@ -206,7 +206,7 @@ object KeyboardLayoutFactory {
             val own = mode == KeyboardMode.NUMERIC && myNumbers != null || mode == KeyboardMode.SYMBOL && mySymbols != null
             if (!own) rows = rows.map { row -> row.map { k ->
                 val m = if (k.keyType == KeyType.CHARACTER) marks[k.label] else null
-                if (m == null) k else k.copy(code = m.codePointAt(0), label = m, accents = (listOf(m, k.label) + k.accents).distinct())
+                if (m == null) k else k.copy(code = m.codePointAt(0), label = m, accents = if (k.label == ".") listOf(".") else (listOf(m, k.label) + k.accents).distinct())
             } }
         }
         // The user's own symbols row on the #+= page.
@@ -276,7 +276,7 @@ object KeyboardLayoutFactory {
     const val FIELD_EMAIL = 2
     /** What "." offers when held in link and email fields (like iOS's .com key). */
     /** Hold the period key next to the space bar (1.7.0). */
-    val PERIOD_PUNCT = listOf(".", ",", "?", "!", "'", "\"", ":", ";", "…")
+    val PERIOD_PUNCT = listOf(".")
     val WEB_ENDINGS = listOf(".", ".com", ".org", ".net", ".edu", ".io", ".co")
     /** Symbol hints for the three letter rows (Gboard style). */
     private val SYMBOL_HINT_ROWS = listOf("%^~|[]<>{}", "@#&*-+=()", "_$\"';:!?")
