@@ -636,6 +636,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             visibility = View.GONE
             onMoved = { dx, dy -> moveFloatingKeyboard(dx, dy) }
             onReleased = { saveFloatingPosition() }
+            onTap = { requestHideSelf(0) }
         }
         rootLayout?.addView(floatHandle)
 
@@ -2215,6 +2216,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                 if (!expandShortcut("") && !autocorrectPendingWord("")) learnTypedWord(ic.getTextBeforeCursor(100, 0)?.toString().orEmpty())
                 if (returnActionId != EditorInfo.IME_ACTION_NONE && returnActionId != EditorInfo.IME_ACTION_UNSPECIFIED) {
                     ic.performEditorAction(returnActionId)
+                    // "Done" means finished here: apps often leave the keyboard up, so hide it.
+                    if (returnActionId == EditorInfo.IME_ACTION_DONE) requestHideSelf(0)
                 } else {
                     ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
                     ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
