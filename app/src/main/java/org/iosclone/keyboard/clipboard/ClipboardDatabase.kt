@@ -79,7 +79,15 @@ class ClipboardDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_N
     }
 
     /** Settings › Clipboard › Keep Up To (unpinned clips). */
-    private fun keepUpTo(): Int = settings.getInt("clipboard_max_items", 0).takeIf { it in KEEP_CHOICES } ?: 0
+    private fun keepUpTo(): Int {
+        // 1.7.4: one-time switch of the old 500 cap to unlimited.
+        if (!settings.getBoolean("clipboard_unlimited_migrated", false)) {
+            settings.edit().putBoolean("clipboard_unlimited_migrated", true)
+                .putInt("clipboard_max_items", 0).apply()
+            return 0
+        }
+        return settings.getInt("clipboard_max_items", 0).takeIf { it in KEEP_CHOICES } ?: 0
+    }
 
     fun addClip(text: String): Long {
         if (text.isBlank()) return -1
