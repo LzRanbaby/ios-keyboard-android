@@ -767,9 +767,9 @@ class KeyboardPreferences(context: Context) {
     /** True once the 1.7.0 bar-button choice has been written. */
     val barButtonsChosen: Boolean get() = prefs.contains("bar_left_button") && prefs.contains("bar_right_button")
 
-    /** Clipboard keeps up to this many unpinned clips: 50, 100, 200 or 500. */
+    /** Clipboard keeps up to this many unpinned clips: 50, 100, 200, 500 or 0 = unlimited. */
     var clipboardMaxItems: Int
-        get() = prefs.getInt("clipboard_max_items", 50).let { if (it in setOf(50, 100, 200, 500)) it else 50 }
+        get() = prefs.getInt("clipboard_max_items", 0).let { if (it in setOf(50, 100, 200, 500, 0)) it else 0 }
         set(value) = prefs.edit().putInt("clipboard_max_items", value).apply()
 
     /** Clipboard page filter: all, pinned, links, emails, codes, numbers, photos. */

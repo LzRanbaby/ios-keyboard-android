@@ -43,9 +43,8 @@ class ClipboardDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_N
         private const val COLUMN_WIDTH = "width"
         private const val COLUMN_HEIGHT = "height"
         private const val COLUMN_ORDER = "sort_order"
-        /** Unpinned photos kept at most. */
-        const val MAX_PHOTOS = 30
-        val KEEP_CHOICES = listOf(50, 100, 200, 500)
+        /** Keep choices for unpinned clips; 0 = unlimited (photos included). */
+        val KEEP_CHOICES = listOf(50, 100, 200, 500, 0)
     }
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -80,7 +79,7 @@ class ClipboardDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_N
     }
 
     /** Settings › Clipboard › Keep Up To (unpinned clips). */
-    private fun keepUpTo(): Int = settings.getInt("clipboard_max_items", 50).takeIf { it in KEEP_CHOICES } ?: 50
+    private fun keepUpTo(): Int = settings.getInt("clipboard_max_items", 0).takeIf { it in KEEP_CHOICES } ?: 0
 
     fun addClip(text: String): Long {
         if (text.isBlank()) return -1
@@ -135,16 +134,13 @@ class ClipboardDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_N
     }
 
     private fun pruneOldClips(db: SQLiteDatabase) {
-        // At most MAX_PHOTOS unpinned photos, then at most Keep Up To unpinned clips in all.
-        deleteWhere(db, """
-            $COLUMN_PINNED = 0 AND $COLUMN_KIND = 'image' AND $COLUMN_ID NOT IN (
-                SELECT $COLUMN_ID FROM $TABLE_NAME WHERE $COLUMN_PINNED = 0 AND $COLUMN_KIND = 'image'
-                ORDER BY $COLUMN_TIMESTAMP DESC LIMIT $MAX_PHOTOS)
-        """.trimIndent(), null)
+        // Unlimited (0) keeps everything, photos included; otherwise cap unpinned clips.
+        val keep = keepUpTo()
+        if (keep <= 0) return
         deleteWhere(db, """
             $COLUMN_PINNED = 0 AND $COLUMN_ID NOT IN (
                 SELECT $COLUMN_ID FROM $TABLE_NAME WHERE $COLUMN_PINNED = 0
-                ORDER BY $COLUMN_TIMESTAMP DESC LIMIT ${keepUpTo()})
+                ORDER BY $COLUMN_TIMESTAMP DESC LIMIT $keep)
         """.trimIndent(), null)
     }
 

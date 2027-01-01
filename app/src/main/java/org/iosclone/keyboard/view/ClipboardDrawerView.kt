@@ -465,7 +465,7 @@ class ClipboardDrawerView @JvmOverloads constructor(
         val texts = LinearLayout(context).apply { orientation = VERTICAL; setPadding(ui.dp(12f), 0, ui.dp(8f), 0) }
         texts.addView(ui.text(clip.label ?: tr("Photo"), 15.5f, bold = clip.label != null).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
         val type = clip.mime?.substringAfter('/')?.uppercase()?.replace("JPEG", "JPG") ?: "PNG"
-        texts.addView(ui.text("${clip.width} × ${clip.height} · $type · ${tr(ago(clip.timestamp))}", 12.5f, theme.textSecondary).apply {
+        texts.addView(ui.text("${clip.width} × ${clip.height} · $type · ${exactTime(clip.timestamp)}", 12.5f, theme.textSecondary).apply {
             setPadding(0, ui.dp(3f), 0, 0)
         })
         addView(texts, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
@@ -537,7 +537,7 @@ class ClipboardDrawerView @JvmOverloads constructor(
                     if (kind == ClipKind.CODE) { letterSpacing = 0.12f; typeface = android.graphics.Typeface.create(typeface, android.graphics.Typeface.BOLD) }
                 })
             }
-            texts.addView(ui.text("${tr(kind.label)} · ${tr(ago(clip.timestamp))}", 12.5f, theme.textSecondary).apply {
+            texts.addView(ui.text("${tr(kind.label)} · ${exactTime(clip.timestamp)}", 12.5f, theme.textSecondary).apply {
                 setPadding(0, ui.dp(4f), 0, 0)
             })
             addView(texts, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
@@ -551,11 +551,31 @@ class ClipboardDrawerView @JvmOverloads constructor(
         }
     }
 
-    private fun ago(ts: Long): String {
+    /** Exact copy time to the second, plus how long ago: "2027-01-01 08:13:31 · 21分钟前". */
+    private fun exactTime(ts: Long): String {
+        val exact = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date(ts))
         val now = System.currentTimeMillis()
-        return if (now - ts < 60_000L) tr("Just now")
-        else DateUtils.getRelativeTimeSpanString(ts, now, DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE).toString()
+        val rel = if (now - ts < 60_000L) tr("Just now")
+            else DateUtils.getRelativeTimeSpanString(ts, now, DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE).toString()
+        return "$exact · ${tr(rel)}"
     }
+
+    // Refresh the relative times every second while the page is on screen.
+    private val tick = object : Runnable {
+        override fun run() {
+            if (visibility == View.VISIBLE && scroll.visibility == View.VISIBLE) {
+                val lm = scroll.layoutManager as? androidx.recyclerview.widget.LinearLayoutManager
+                if (lm != null) {
+                    val first = lm.findFirstVisibleItemPosition()
+                    val last = lm.findLastVisibleItemPosition()
+                    if (first >= 0 && last >= first) adapter.notifyItemRangeChanged(first, last - first + 1)
+                }
+            }
+            postDelayed(this, 1000L)
+        }
+    }
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); removeCallbacks(tick); postDelayed(tick, 1000L) }
+    override fun onDetachedFromWindow() { removeCallbacks(tick); super.onDetachedFromWindow() }
 
     private fun showClipMenu(anchor: View, clip: ClipboardEntry) {
         val h = helper ?: return

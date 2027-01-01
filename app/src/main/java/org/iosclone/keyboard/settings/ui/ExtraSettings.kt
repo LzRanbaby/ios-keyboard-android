@@ -514,10 +514,10 @@ fun ClipboardKeepRow(prefs: KeyboardPreferences, dialogs: SettingsDialogs, showD
     val choices = org.iosclone.keyboard.clipboard.ClipboardDatabase.KEEP_CHOICES
     IOSSettingsActionRow(
         title = "Keep Up To",
-        subtitle = "Unpinned clips kept in the history. Photos: up to 30",
-        trailingText = "$max",
+        subtitle = "Unpinned clips kept in the history, photos included",
+        trailingText = if (max == 0) "Unlimited" else "$max",
         onClick = {
-            dialogs.sheet(IOSActionSheetSpec("Keep Up To", choices.map { "$it" }, choices.indexOf(max)) { which ->
+            dialogs.sheet(IOSActionSheetSpec("Keep Up To", choices.map { if (it == 0) "Unlimited" else "$it" }, choices.indexOf(max)) { which ->
                 max = choices[which]; prefs.clipboardMaxItems = max
             })
         },
